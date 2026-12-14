@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SONAR TÁTICO 180° — Arduino Radar Militar</title>
+  <style>
+    :root {
+      --bg: #030a06;
+      --panel: #07140c;
+      --border: #144527;
+      --green: #00ff66;
+      --green-dim: #0d5e2e;
+      --amber: #ffb000;
+      --red: #ff2a2a;
+      --text: #b8ffd2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 35%, #081c10 0%, var(--bg) 75%);
+      color: var(--text);
+      font-family: "JetBrains Mono", "Fira Code", "Courier New", monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 22px;
+      background: rgba(5, 18, 10, 0.92);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 0 20px rgba(0, 255, 102, 0.08);
+    }
+    .title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--green);
+      text-shadow: 0 0 10px rgba(0, 255, 102, 0.55);
+    }
+    .badge {
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      border: 1px solid var(--green-dim);
+      background: rgba(0, 255, 102, 0.08);
+      color: var(--green);
+    }
+    .badge.offline {
+      border-color: #774400;
+      background: rgba(255, 176, 0, 0.12);
+      color: var(--amber);
+    }
+    .badge.alert {
+      border-color: var(--red);
+      background: rgba(255, 42, 42, 0.22);
+      color: #ff8080;
+      animation: blink 0.55s infinite alternate;
+    }
+    @keyframes blink {
+      from { box-shadow: 0 0 4px rgba(255, 42, 42, 0.3); }
+      to   { box-shadow: 0 0 18px rgba(255, 42, 42, 0.9); }
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 16px;
+      padding: 16px 20px;
+      align-items: stretch;
+    }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .radar-box {
+      background: rgba(4, 14, 8, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      min-height: 460px;
+    }
+    canvas {
+      width: 100%;
+      max-width: 900px;
+      height: auto;
+      cursor: crosshair;
+    }
+    .hint-bar {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      color: #6bc48e;
+      text-align: center;
+    }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 13px 15px;
+    }
+    .card h2 {
+      font-size: 0.78rem;
+      letter-spacing: 1.5px;
+      color: #66d490;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      border-bottom: 1px solid rgba(20, 69, 39, 0.6);
+      padding-bottom: 5px;
+    }
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .metric {
+      background: rgba(0, 255, 102, 0.04);
+      border: 1px solid rgba(0, 255, 102, 0.14);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    .metric .label {
+      font-size: 0.68rem;
+      color: #6eb88a;
+    }
+    .metric .val {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--green);
+      margin-top: 2px;
+    }
+    .metric .val.danger { color: var(--red); text-shadow: 0 0 10px rgba(255, 42, 42, 0.6); }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    button {
+      flex: 1;
+      min-width: 85px;
+      background: rgba(0, 255, 102, 0.08);
+      color: var(--green);
+      border: 1px solid var(--green-dim);
+      border-radius: 5px;
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    button:hover {
+      background: rgba(0, 255, 102, 0.2);
+      border-color: var(--green);
+    }
+    button.active {
+      background: var(--green);
+      color: #021208;
+      box-shadow: 0 0 12px rgba(0, 255, 102, 0.45);
+    }
+    .ctrl-group { margin-top: 8px; }
+    .ctrl-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      margin-bottom: 4px;
+      color: #9de8b8;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--green);
+      cursor: pointer;
+    }
+    .log-list {
+      font-size: 0.73rem;
+      max-height: 145px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-item { color: #8ad6a6; }
+    .log-item.threat { color: #ff6e6e; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">⌖ SONAR TÁTICO 180° // UNIDADE ARDUINO UNO</div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <div id="threatBadge" class="badge">PERÍMETRO SEGURO</div>
+      <div id="connBadge" class="badge offline">CONECTANDO USB...</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="radar-box">
+      <canvas id="radarCanvas" width="920" height="520"></canvas>
+      <div class="hint-bar">
+        💡 Clique em qualquer ponto do radar para <b>TRAVAR A MIRA</b> do servo físico naquele ângulo!
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="card">
+        <h2>Telemetria Ao Vivo</h2>
+        <div class="telemetry-grid">
+          <div class="metric">
+            <div class="label">ÂNGULO ATUAL</div>
+            <div id="valAngle" class="val">90°</div>
+          </div>
+          <div class="metric">
+            <div class="label">DISTÂNCIA</div>
+            <div id="valDist" class="val">---</div>
+          </div>
+          <div class="metric">
+            <div class="label">MODO</div>
+            <div id="valMode" class="val" style="font-size:1.05rem;">AUTO</div>
+          </div>
+          <div class="metric">
+            <div class="label">ALVOS ATIVOS</div>
+            <div id="valTargets" class="val">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Modo de Operação</h2>
+        <div class="btn-row">
+          <button id="btnAuto" class="active" onclick="setSector(10, 170, 'btnAuto')">180° COMPLETO</button>
+          <button id="btnSector" onclick="setSector(55, 125, 'btnSector')">SETOR 55°–125°</button>
+        </div>
+        <div class="btn-row">
+          <button id="btnPause" onclick="sendCmd('PAUSE')">⏸ TRAVAR / PAUSAR</button>
+          <button id="btnAudio" onclick="toggleSonarAudio()">🔊 SOM SONAR: OFF</button>
+        </div>
+
+        <div class="ctrl-group">
+          <label><span>Alcance da Tela</span><span id="lblMaxRange">100 cm</span></label>
+          <input type="range" id="rngMax" min="40" max="300" step="10" value="100" oninput="updateMaxRange(this.value)" />
+        </div>
+
+        <div class="ctrl-group">
+          <label><span>Zona Vermelha de Alerta</span><span id="lblAlert">35 cm</span></label>
+          <input type="range" id="rngAlert" min="10" max="150" step="5" value="35" onchange="updateAlert(this.value)" oninput="document.getElementById('lblAlert').textContent=this.value+' cm'; alertCm=Number(this.value);" />
+        </div>
+
+        <div class="ctrl-group">
+          <label><span>Velocidade de Varredura</span><span id="lblSpeed">Normal</span></label>
+          <input type="range" id="rngSpeed" min="14" max="70" step="4" value="28" onchange="updateSpeed(this.value)" />
+        </div>
+      </div>
+
+      <div class="card" style="flex:1;">
+        <h2>Registro Tático de Contatos</h2>
+        <div id="logList" class="log-list">
+          <div class="log-item">Aguardando telemetria do sensor HC-SR04...</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("radarCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let currentAngle = 90;
+    let currentDist = -1;
+    let sweepDir = 1;
+    let scanMode = "AUTO";
+    let minAngle = 10;
+    let maxAngle = 170;
+    let maxRangeCm = 100;
+    let alertCm = 35;
+    let connected = false;
+
+    // Mapa de persistencia por angulo (0..180)
+    const echoes = new Array(181).fill(null);
+    let lastThreatLogMs = 0;
+
+    // --- Web Audio Sonar Synthesizer ---
+    let audioCtx = null;
+    let audioEnabled = false;
+    let lastPingMs = 0;
+
+    function toggleSonarAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      audioEnabled = !audioEnabled;
+      const btn = document.getElementById("btnAudio");
+      btn.textContent = audioEnabled ? "🔊 SOM SONAR: ON" : "🔊 SOM SONAR: OFF";
+      btn.classList.toggle("active", audioEnabled);
+      if (audioEnabled) playSonarPing(false);
+    }
+
+    function playSonarPing(isThreat) {
+      if (!audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = isThreat ? "sawtooth" : "sine";
+      osc.frequency.setValueAtTime(isThreat ? 1550 : 1080, now);
+      osc.frequency.exponentialRampToValueAtTime(isThreat ? 1100 : 880, now + (isThreat ? 0.11 : 0.22));
+
+      gain.gain.setValueAtTime(isThreat ? 0.11 : 0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + (isThreat ? 0.13 : 0.28));
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + (isThreat ? 0.14 : 0.3));
+    }
+
+    // --- Comandos para o servidor Python -> Arduino ---
+    async function sendCmd(cmd) {
+      try {
+        await fetch("/api/cmd", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cmd })
+        });
+      } catch (e) {}
+    }
+
+    function setSector(a, b, btnId) {
+      document.getElementById("btnAuto").classList.remove("active");
+      document.getElementById("btnSector").classList.remove("active");
+      document.getElementById(btnId).classList.add("active");
+      sendCmd(`SECTOR ${a} ${b}`);
+    }
+
+    function updateMaxRange(val) {
+      maxRangeCm = Number(val);
+      document.getElementById("lblMaxRange").textContent = `${maxRangeCm} cm`;
+    }
+
+    function updateAlert(val) {
+      alertCm = Number(val);
+      document.getElementById("lblAlert").textContent = `${alertCm} cm`;
+      sendCmd(`ALERT ${alertCm}`);
+    }
+
+    function updateSpeed(val) {
+      // Inverter slider visual: direita = mais rapido
+      const ms = 84 - Number(val);
+      let txt = "Normal";
+      if (ms <= 20) txt = "Turbo";
+      else if (ms <= 32) txt = "Normal";
+      else txt = "Lenta";
+      document.getElementById("lblSpeed").textContent = txt;
+      sendCmd(`SPEED ${ms}`);
+    }
+
+    function addLog(msg, isThreat = false) {
+      const list = document.getElementById("logList");
+      const item = document.createElement("div");
+      item.className = "log-item" + (isThreat ? " threat" : "");
+      const t = new Date().toLocaleTimeString("pt-BR");
+      item.textContent = `[${t}] ${msg}`;
+      list.prepend(item);
+      while (list.children.length > 18) {
+        list.removeChild(list.lastChild);
+      }
+    }
+
+    // Clique no Canvas -> Trava de Mira no angulo clicado!
+    canvas.addEventListener("click", (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const x = (ev.clientX - rect.left) * scaleX;
+      const y = (ev.clientY - rect.top) * scaleY;
+
+      const cx = canvas.width / 2;
+      const cy = canvas.height - 34;
+      const dx = cx - x; // 0 graus na esquerda ou direita: convencao padrao 0° dir -> 180° esq
+      const dy = cy - y;
+      if (dy < 0) return;
+
+      const rad = Math.atan2(dy, x - cx);
+      let deg = Math.round((rad * 180) / Math.PI);
+      deg = Math.max(5, Math.min(175, deg));
+      document.getElementById("btnAuto").classList.remove("active");
+      document.getElementById("btnSector").classList.remove("active");
+      sendCmd(`ANGLE ${deg}`);
+      addLog(`Mira travada manualmente em ${deg}°`);
+    });
+
+    // --- Stream SSE em tempo real ---
+    function connectStream() {
+      const es = new EventSource("/api/stream");
+      es.onmessage = (ev) => {
+        const d = JSON.parse(ev.data);
+        const connBadge = document.getElementById("connBadge");
+        connected = d.connected;
+        if (connected) {
+          connBadge.textContent = `ONLINE (${d.port})`;
+          connBadge.classList.remove("offline");
+        } else {
+          connBadge.textContent = "AGUARDANDO ARDUINO USB...";
+          connBadge.classList.add("offline");
+          return;
+        }
+
+        currentAngle = d.angle;
+        currentDist = d.dist;
+        sweepDir = d.dir;
+        scanMode = d.mode;
+        minAngle = d.min;
+        maxAngle = d.max;
+        alertCm = d.alert;
+
+        document.getElementById("valAngle").textContent = `${currentAngle}°`;
+        const distEl = document.getElementById("valDist");
+        if (currentDist > 0 && currentDist <= maxRangeCm * 1.3) {
+          distEl.textContent = `${currentDist.toFixed(1)} cm`;
+          distEl.classList.toggle("danger", currentDist <= alertCm);
+        } else {
+          distEl.textContent = "LIVRE";
+          distEl.classList.remove("danger");
+        }
+        document.getElementById("valMode").textContent = scanMode === "AUTO" ? "VARREDURA" : `TRAVA ${currentAngle}°`;
+
+        const now = performance.now();
+        if (currentDist > 0) {
+          echoes[currentAngle] = { dist: currentDist, ts: now };
+          // Preenche angulo vizinho (passo de 2 graus) p/ contorno continuo
+          if (currentAngle > 0) echoes[currentAngle - 1] = { dist: currentDist, ts: now };
+        } else {
+          echoes[currentAngle] = null;
+        }
+
+        const isThreat = currentDist > 0 && currentDist <= alertCm;
+        const threatBadge = document.getElementById("threatBadge");
+        if (isThreat) {
+          threatBadge.textContent = `⚠ ALVO A ${currentDist.toFixed(0)}cm (${currentAngle}°)`;
+          threatBadge.classList.add("alert");
+          if (now - lastThreatLogMs > 1400) {
+            lastThreatLogMs = now;
+            addLog(`INTRUSO DETECTADO: ${currentDist.toFixed(1)} cm @ ${currentAngle}°`, true);
+          }
+          if (now - lastPingMs > Math.max(130, currentDist * 8)) {
+            lastPingMs = now;
+            playSonarPing(true);
+          }
+        } else {
+          threatBadge.textContent = "PERÍMETRO SEGURO";
+          threatBadge.classList.remove("alert");
+          if (now - lastPingMs > 1350) {
+            lastPingMs = now;
+            playSonarPing(false);
+          }
+        }
+      };
+      es.onerror = () => {
+        document.getElementById("connBadge").textContent = "RECONECTANDO...";
+        document.getElementById("connBadge").classList.add("offline");
+      };
+    }
+
+    // --- Renderizacao 60 FPS do Radar CRT ---
+    function degToRad(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function drawRadar() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h - 34;
+      const radius = Math.min(w * 0.46, h - 68);
+      const now = performance.now();
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Fundo do domo
+      const bgGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, radius);
+      bgGrad.addColorStop(0, "rgba(0, 55, 22, 0.32)");
+      bgGrad.addColorStop(1, "rgba(0, 16, 7, 0.72)");
+      ctx.fillStyle = bgGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, Math.PI, 0, false);
+      ctx.closePath();
+      ctx.fill();
+
+      // Aneis de distancia (25%, 50%, 75%, 100%)
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 4; i++) {
+        const r = (radius * i) / 4;
+        ctx.strokeStyle = i === 4 ? "rgba(0, 255, 102, 0.55)" : "rgba(0, 255, 102, 0.22)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI, 0, false);
+        ctx.stroke();
+
+        const labelCm = Math.round((maxRangeCm * i) / 4);
+        ctx.fillStyle = "rgba(130, 255, 175, 0.7)";
+        ctx.font = "11px monospace";
+        ctx.fillText(`${labelCm}cm`, cx + 6, cy - r + 13);
+      }
+
+      // Arco tracejado vermelho da Zona de Alerta
+      if (alertCm <= maxRangeCm) {
+        const alertR = (alertCm / maxRangeCm) * radius;
+        ctx.save();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = "rgba(255, 50, 50, 0.65)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, alertR, Math.PI, 0, false);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Linhas radiais a cada 30 graus
+      for (let deg = 0; deg <= 180; deg += 30) {
+        const a = degToRad(deg);
+        const x = cx + radius * Math.cos(a);
+        const y = cy - radius * Math.sin(a);
+        ctx.strokeStyle = "rgba(0, 255, 102, 0.18)";
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+
+        const lx = cx + (radius + 20) * Math.cos(a);
+        const ly = cy - (radius + 16) * Math.sin(a);
+        ctx.fillStyle = "rgba(0, 255, 102, 0.75)";
+        ctx.font = "12px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`${deg}°`, lx, ly + 4);
+      }
+      ctx.textAlign = "left";
+
+      // Limites do Setor (quando estreitado)
+      if (minAngle > 10 || maxAngle < 170) {
+        ctx.strokeStyle = "rgba(255, 176, 0, 0.45)";
+        [minAngle, maxAngle].forEach((d) => {
+          const a = degToRad(d);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + radius * Math.cos(a), cy - radius * Math.sin(a));
+          ctx.stroke();
+        });
+      }
+
+      // Cone de Persistencia Fosforescente (Afterglow do feixe)
+      const trailSpan = scanMode === "LOCK" ? 4 : 32;
+      for (let i = 0; i < trailSpan; i++) {
+        const trailDeg = currentAngle - sweepDir * i;
+        if (trailDeg < 0 || trailDeg > 180) continue;
+        const a1 = Math.PI * 2 - degToRad(trailDeg + 0.9);
+        const a2 = Math.PI * 2 - degToRad(trailDeg - 0.9);
+        const alpha = (1 - i / trailSpan) * 0.24;
+        ctx.fillStyle = scanMode === "LOCK"
+          ? `rgba(255, 190, 0, ${alpha * 1.3})`
+          : `rgba(0, 255, 102, ${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, radius, a1, a2, false);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Feixe principal
+      const beamRad = degToRad(currentAngle);
+      const bx = cx + radius * Math.cos(beamRad);
+      const by = cy - radius * Math.sin(beamRad);
+      ctx.strokeStyle = scanMode === "LOCK" ? "#ffb000" : "#55ff99";
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = scanMode === "LOCK" ? "#ffb000" : "#00ff66";
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Desenha Ecos / Alvos Detectados (com fade de 4.5s)
+      const FADE_MS = 4500;
+      let activeTargets = 0;
+
+      for (let deg = 0; deg <= 180; deg++) {
+        const e = echoes[deg];
+        if (!e) continue;
+        const age = now - e.ts;
+        if (age > FADE_MS) {
+          echoes[deg] = null;
+          continue;
+        }
+        if (e.dist > maxRangeCm) continue;
+        activeTargets++;
+
+        const alpha = Math.max(0.12, 1 - age / FADE_MS);
+        const r = (e.dist / maxRangeCm) * radius;
+        const a = degToRad(deg);
+        const px = cx + r * Math.cos(a);
+        const py = cy - r * Math.sin(a);
+        const threat = e.dist <= alertCm;
+
+        // Sombra vermelha/verde projetada atras do obstaculo (zona ocluida)
+        ctx.strokeStyle = threat
+          ? `rgba(255, 42, 42, ${alpha * 0.22})`
+          : `rgba(0, 255, 102, ${alpha * 0.14})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(cx + radius * Math.cos(a), cy - radius * Math.sin(a));
+        ctx.stroke();
+
+        // Ponto brilhante do alvo
+        ctx.fillStyle = threat
+          ? `rgba(255, 55, 55, ${alpha})`
+          : `rgba(60, 255, 130, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(px, py, threat ? 4.5 : 3.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Mira tatica no contato exato sob o feixe
+        if (Math.abs(deg - currentAngle) <= 1) {
+          ctx.strokeStyle = threat ? "#ff3b3b" : "#00ff66";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(px - 9, py - 9, 18, 18);
+          ctx.fillStyle = threat ? "#ff8888" : "#b8ffd2";
+          ctx.font = "bold 11px monospace";
+          ctx.fillText(`${e.dist.toFixed(0)}cm`, px + 13, py - 4);
+        }
+      }
+
+      document.getElementById("valTargets").textContent = Math.ceil(activeTargets / 3);
+
+      // Base central
+      ctx.fillStyle = "#00ff66";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6, Math.PI, 0, false);
+      ctx.fill();
+
+      requestAnimationFrame(drawRadar);
+    }
+
+    connectStream();
+    requestAnimationFrame(drawRadar);
+  </script>
+</body>
+</html>
