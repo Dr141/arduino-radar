@@ -4,7 +4,9 @@ Sistema de Radar / Sonar Tático em tempo real usando **Arduino Uno**, **Micro S
 
 ## Demonstração em Execução Real
 
-![Painel Sonar Tático 180° rodando ao vivo com Arduino Uno](assets/radar-sonar-live.png)
+| Painel Sonar Tático 180° (`make radar`) | Montagem Física (Arduino Uno + HC-SR04 + SG90) |
+| :---: | :---: |
+| ![Painel Sonar Tático 180° rodando ao vivo](assets/radar-sonar-live.png) | <img src="assets/radar-hardware.jpg" alt="Montagem física do Arduino Uno com HC-SR04 e Servo SG90" width="420" /> |
 
 ## Esquema de Ligação (Direto no Uno — Sem precisar de Protoboard!)
 
